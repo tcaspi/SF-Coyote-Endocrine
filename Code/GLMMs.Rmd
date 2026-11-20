@@ -9,7 +9,7 @@ output: html_document
 knitr::opts_chunk$set(echo = TRUE)
 
 # Load packages
-library(tidyverse); library(brms); library(tidybayes); library(bayesplot); library(DHARMa.helpers); library(DHARMa); library(plotrix); library(parallel); library(coda); library(ggpubr); library(bayestestR); library(ggcorrplot); library(marginaleffects); library(purrr); library(glue)
+library(tidyverse); library(brms); library(tidybayes); library(bayesplot); library(DHARMa.helpers); library(DHARMa); library(plotrix); library(parallel); library(coda); library(ggpubr); library(bayestestR); library(ggcorrplot); library(marginaleffects); library(purrr); library(glue); library(writexl)
 
 
 # Make custom theme
@@ -195,7 +195,7 @@ models_GLMM <- list(
     
     do.call(rbind, lapply(names(posterior_estimates), function(param) {
       values <- posterior_estimates[[param]]
-      ci_vals <- bci(values, ci = 0.9)  # toggle sig level as needed
+      ci_vals <- bci(values, ci = 0.95)  # toggle sig level as needed
       data.frame(
         Model = model_name,
         Effect = param,
@@ -247,6 +247,15 @@ View(final_model_results)
 
 # write to excel
 # write_xlsx(final_model_results, "Model_Output/full_model_results.xlsx")
+
+
+
+# Calculate posterior probabilities for borderline coefficients to understand the direction of the association
+post.GC1 <- as_draws_df(mod.GC)
+mean(post.GC1$b_scaleAnthro_within < 0) # 0.96425
+
+post.GC2 <- as_draws_df(mod.GC)
+mean(post.GC2$b_scaleimperv_prop_500m > 0) # 0.969375
 ```
 
 # Repeatability
@@ -277,14 +286,14 @@ rpt_ind_T4 <- var_ind_T4 / (var_ind_T4 + + var_terr_T4 + var_res_T4)
 rpt_terr_T4 <- var_terr_T4 / (var_ind_T4 + + var_terr_T4 + var_res_T4)
 
 # Repeatability: individual 
-mean(rpt_ind_GC);ci(rpt_ind_GC, ci=0.9)
-mean(rpt_ind_T3);ci(rpt_ind_T3, ci=0.9)
-mean(rpt_ind_T4);ci(rpt_ind_T4, ci=0.9)
+mean(rpt_ind_GC);ci(rpt_ind_GC, ci=0.95)
+mean(rpt_ind_T3);ci(rpt_ind_T3, ci=0.95)
+mean(rpt_ind_T4);ci(rpt_ind_T4, ci=0.95)
 
 # Repeatability: territory
-mean(rpt_terr_GC);ci(rpt_terr_GC, ci=0.9) 
-mean(rpt_terr_T3);ci(rpt_terr_T3, ci=0.9) 
-mean(rpt_terr_T4);ci(rpt_terr_T4, ci=0.9) 
+mean(rpt_terr_GC);ci(rpt_terr_GC, ci=0.95) 
+mean(rpt_terr_T3);ci(rpt_terr_T3, ci=0.95) 
+mean(rpt_terr_T4);ci(rpt_terr_T4, ci=0.95) 
 ```
 
 # Average Marginal Contrasts and Pairwise Comparisons
@@ -305,7 +314,7 @@ range(glmm_df$imperv_prop_500m) #0.1433071 0.8177232 (14% to 82% impervious cove
 range(glmm_df$Anthro_within) # -0.7065731  0.7727237 (70% less vs. 77% more human food than territory average)
 
 # ============================================================
-# FUNCTION: Get percent difference comparisons with 90% CI all non-interactive covariates
+# FUNCTION: Get percent difference comparisons with 95% CI all non-interactive covariates
 # ============================================================
 get_ratio_contrast <- function(model, variable, values, label, hormone_name) {
   
@@ -314,15 +323,15 @@ get_ratio_contrast <- function(model, variable, values, label, hormone_name) {
     variables = setNames(list(values), variable),
     comparison = "ratio",
     type = "response",
-    conf_level = 0.9 # set CI level
+    conf_level = 0.95 # set CI level
   )
   
   data.frame(
     Hormone = hormone_name,
     Covariate = label,
     Estimate = log(comp$estimate),  # put in log scale
-    Lower_90 = log(comp$conf.low),
-    Upper_90 = log(comp$conf.high),
+    Lower_95 = log(comp$conf.low),
+    Upper_95 = log(comp$conf.high),
     Pct_Change = (comp$estimate - 1) * 100, # calc percent change
     Lower_Pct = (comp$conf.low - 1) * 100,
     Upper_Pct = (comp$conf.high - 1) * 100,
@@ -332,7 +341,7 @@ get_ratio_contrast <- function(model, variable, values, label, hormone_name) {
 }
 
 # ============================================================
-# FUNCTION: Get percent difference comparisons with 90% CI for pairwise comparisons within interactive effect (Season x Sex)
+# FUNCTION: Get percent difference comparisons with 95% CI for pairwise comparisons within interactive effect (Season x Sex)
 # ============================================================
 get_int_contrasts <- function(model, hormone_name) {
   
@@ -343,14 +352,14 @@ get_int_contrasts <- function(model, hormone_name) {
         Sex = c("Female", "Male")),
     by = "Biol.Season",
     comparison = "ratio",
-    type = "response", conf_level = 0.9)
+    type = "response", conf_level = 0.95)
   
   sex_contrasts <- data.frame(
     Hormone = hormone_name,
     Covariate = paste0(comp_sex$contrast[1], " (", comp_sex$Biol.Season, ")"),
     Estimate = log(comp_sex$estimate),  # put in log scale
-    Lower_90 = log(comp_sex$conf.low),
-    Upper_90 = log(comp_sex$conf.high),
+    Lower_95 = log(comp_sex$conf.low),
+    Upper_95 = log(comp_sex$conf.high),
     Pct_Change = (comp_sex$estimate - 1) * 100, # calc percent change
     Lower_Pct = (comp_sex$conf.low - 1) * 100,
     Upper_Pct = (comp_sex$conf.high - 1) * 100,
@@ -365,14 +374,14 @@ get_int_contrasts <- function(model, hormone_name) {
     Biol.Season = "pairwise"),
   by = "Sex",
   comparison = "ratio",
-  type = "response", conf_level = 0.9)
+  type = "response", conf_level = 0.95)
   
   season_contrasts <- data.frame(
     Hormone = hormone_name,
     Covariate = paste0(comp_season$contrast, " (", comp_season$Sex, ")"),
     Estimate = log(comp_season$estimate),  # put in log scale
-    Lower_90 = log(comp_season$conf.low),
-    Upper_90 = log(comp_season$conf.high),
+    Lower_95 = log(comp_season$conf.low),
+    Upper_95 = log(comp_season$conf.high),
     Pct_Change = (comp_season$estimate - 1) * 100, # calc percent change
     Lower_Pct = (comp_season$conf.low - 1) * 100,
     Upper_Pct = (comp_season$conf.high - 1) * 100,
@@ -424,7 +433,7 @@ head(all_contrasts)
 formatted_contrasts <-  all_contrasts %>%
   mutate(
     Combined = sprintf("%.2f [%.2f, %.2f]%s\n%.1f%% [%.1f%%, %.1f%%]",
-                      Estimate, Lower_90, Upper_90,
+                      Estimate, Lower_95, Upper_95,
                       ifelse(Significant == "Yes", "*", ""),
                       Pct_Change, Lower_Pct, Upper_Pct)
   ) %>%
@@ -443,20 +452,11 @@ head(formatted_contrasts)
 
 ```{r}
 # Get main conditional effects for Anthro_within (population-level)
-cond_GC_90 <- conditional_effects(mod.GC, effects = "Anthro_within", prob = 0.9) # 90% intervals
-cond_GC_90 <- data.frame(cond_GC_90$Anthro_within)
-
 cond_GC_95 <- conditional_effects(mod.GC, effects = "Anthro_within", prob = 0.95) # 95% intervals
 cond_GC_95 <- data.frame(cond_GC_95$Anthro_within)
 
-cond_T3_90 <- conditional_effects(mod.T3, effects = "Anthro_within", prob=0.9)
-cond_T3_90 <- data.frame(cond_T3_90$Anthro_within)
-
 cond_T3_95 <- conditional_effects(mod.T3, effects = "Anthro_within", prob=0.95)
 cond_T3_95 <- data.frame(cond_T3_95$Anthro_within)
-
-cond_T4_90 <- conditional_effects(mod.T4, effects = "Anthro_within", prob=0.9)
-cond_T4_90 <- data.frame(cond_T4_90$Anthro_within)
 
 cond_T4_95 <- conditional_effects(mod.T4, effects = "Anthro_within", prob=0.95)
 cond_T4_95 <- data.frame(cond_T4_95$Anthro_within)
@@ -472,10 +472,8 @@ p.GC.within <- ggplot() +
   # 95% ribbon
   geom_ribbon(data = cond_GC_95, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#CC7677", alpha = 0.15) +
   
-  # 90% ribbon
-  geom_ribbon(data = cond_GC_90, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#CC7677", alpha = 0.35) +
-  
-  geom_line(data = cond_GC_90, aes(x = Anthro_within, y = log(estimate__)), color = "#A4193D", size = 1.5, linetype="dashed") +
+  # line
+  geom_line(data = cond_GC_95, aes(x = Anthro_within, y = log(estimate__)), color = "#A4193D", size = 1.5) +
   # Graphics
   labs(
     x = NULL,
@@ -493,10 +491,10 @@ p.T3.within <- ggplot() +
   
   # 95% ribbon
   geom_ribbon(data = cond_T3_95, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#FFA15D", alpha = 0.15) +
+
+  # line
+  geom_line(data = cond_T3_95, aes(x = Anthro_within, y = log(estimate__)), color = "#FF7522", size = 1.5) +
   
-  # 90% ribbon
-  geom_ribbon(data = cond_T3_90, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#FFA15D", alpha = 0.35)+
-  geom_line(data = cond_T3_90, aes(x = Anthro_within, y = log(estimate__)), color = "#FF7522", size = 1.5) +
   # Graphics
   labs(
     x = NULL,
@@ -515,9 +513,8 @@ p.T4.within <- ggplot() +
   # 95% ribbon
   geom_ribbon(data = cond_T4_95, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#55C235", alpha = 0.15) +
   
-  # 90% ribbon
-  geom_ribbon(data = cond_T4_90, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#55C235", alpha = 0.35)+
-  geom_line(data = cond_T4_90, aes(x = Anthro_within, y = log(estimate__)), color = "#2D661C", size = 1.5) +
+  # line
+  geom_line(data = cond_T4_95, aes(x = Anthro_within, y = log(estimate__)), color = "#2D661C", size = 1.5) +
   # Graphics
   labs(
     x = "Proportion Anthropogenic Food \n (Within-Territory Centered)",
@@ -536,20 +533,11 @@ ggarrange(p.GC.within, p.T3.within, p.T4.within, nrow = 3, align = "hv")
 ISA_values <- seq(0, 1, by = 0.01) 
 int_conditions <- list(imperv_prop_500m = ISA_values)
 
-cond_GC_ISA_90 <- conditional_effects(mod.GC, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.9)
-cond_GC_ISA_90 <- data.frame(cond_GC_ISA_90$imperv_prop_500m)
-
 cond_GC_ISA_95 <- conditional_effects(mod.GC, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95)
 cond_GC_ISA_95 <- data.frame(cond_GC_ISA_95$imperv_prop_500m)
 
-cond_T3_ISA_90 <- conditional_effects(mod.T3, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.9)
-cond_T3_ISA_90 <- data.frame(cond_T3_ISA_90$imperv_prop_500m)
-
 cond_T3_ISA_95 <- conditional_effects(mod.T3, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95)
 cond_T3_ISA_95 <- data.frame(cond_T3_ISA_95$imperv_prop_500m)
-
-cond_T4_ISA_90 <- conditional_effects(mod.T4, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.9)
-cond_T4_ISA_90 <- data.frame(cond_T4_ISA_90$imperv_prop_500m)
 
 cond_T4_ISA_95 <- conditional_effects(mod.T4, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95)
 cond_T4_ISA_95 <- data.frame(cond_T4_ISA_95$imperv_prop_500m)
@@ -564,10 +552,8 @@ p.GC.ISA <- ggplot() +
    # 95% ribbon
   geom_ribbon(data = cond_GC_ISA_95, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#CC7677", alpha = 0.15) +
   
-  # 90% ribbon
-  geom_ribbon(data = cond_GC_ISA_90, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#CC7677", alpha = 0.35) +
-  
-  geom_line(data = cond_GC_ISA_90, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#A4193D", size = 1.5, linetype="solid")+
+  # line
+  geom_line(data = cond_GC_ISA_95, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#A4193D", size = 1.5, linetype="solid")+
   
   # Graphics
   labs(
@@ -583,10 +569,8 @@ p.T3.ISA <- ggplot() +
  # 95% ribbon
   geom_ribbon(data = cond_T3_ISA_95, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#FFA15D", alpha = 0.15) +
   
-  # 90% ribbon
-  geom_ribbon(data = cond_T3_ISA_90, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#FFA15D", alpha = 0.35) +
-  
-  geom_line(data = cond_T3_ISA_90, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#FF7522", size = 1.5, linetype="solid")+
+  # line
+  geom_line(data = cond_T3_ISA_95, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#FF7522", size = 1.5, linetype="solid")+
   # Graphics
   labs(
     x = NULL,
@@ -602,10 +586,8 @@ p.T4.ISA <- ggplot() +
   # 95% ribbon
   geom_ribbon(data = cond_T4_ISA_95, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#55C235", alpha = 0.15) +
   
-  # 90% ribbon
-  geom_ribbon(data = cond_T4_ISA_90, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#55C235", alpha = 0.35) +
-  
-  geom_line(data = cond_T4_ISA_90, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#2D661C", size = 1.5, linetype="solid")+
+  # line
+  geom_line(data = cond_T4_ISA_95, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#2D661C", size = 1.5, linetype="solid")+
   # Graphics
   labs(
     x = "Proportion Impervious Surface Cover \n",
@@ -634,18 +616,12 @@ ggarrange(p.GC.within, p.GC.ISA,
 
 ```{r}
 # Extract conditional effects
-cond_breeder_GC_90 <- conditional_effects(mod.GC, effects = "Breeder", prob = 0.9)
 cond_breeder_GC_95 <- conditional_effects(mod.GC, effects = "Breeder", prob = 0.95)
-cond_breeder_T3_90 <- conditional_effects(mod.T3, effects = "Breeder", prob = 0.9)
 cond_breeder_T3_95 <- conditional_effects(mod.T3, effects = "Breeder", prob = 0.95)
-cond_breeder_T4_90 <- conditional_effects(mod.T4, effects = "Breeder", prob = 0.9)
 cond_breeder_T4_95 <- conditional_effects(mod.T4, effects = "Breeder", prob = 0.95)
 
-cond_breeder_GC_90 <- data.frame(cond_breeder_GC_90$Breeder)
 cond_breeder_GC_95 <- data.frame(cond_breeder_GC_95$Breeder)
-cond_breeder_T3_90 <- data.frame(cond_breeder_T3_90$Breeder)
 cond_breeder_T3_95 <- data.frame(cond_breeder_T3_95$Breeder)
-cond_breeder_T4_90 <- data.frame(cond_breeder_T4_90$Breeder)
 cond_breeder_T4_95 <- data.frame(cond_breeder_T4_95$Breeder)
 
 p.GC_breeder <- ggplot() +
@@ -654,18 +630,13 @@ p.GC_breeder <- ggplot() +
                 aes(x = Breeder, y = log(GC), color = Breeder),
                 alpha = 0.2, size = 1, width = 0.2) +
     
-    # Outer 95% CI
-    geom_errorbar(data = cond_breeder_GC_95,
-                  aes(x = Breeder, ymin = log(lower__), ymax = log(upper__)),
-                  width = 0.04, size = 0.3, color="black") +
-    
-    # Inner 90% CI
-    geom_linerange(data = cond_breeder_GC_90,
+    # 95% CI
+    geom_linerange(data = cond_breeder_GC_95,
                    aes(x = Breeder, ymin = log(lower__), ymax = log(upper__), color=Breeder),
                    size = 3, alpha = 1) +
     
     # Conditional effect points
-    geom_point(data = cond_breeder_GC_90,
+    geom_point(data = cond_breeder_GC_95,
              aes(x = Breeder, y = log(estimate__)),
              size = 1.2, shape = 21, fill = "black", color="black") +
     
@@ -684,19 +655,14 @@ p.T3_breeder <- ggplot() +
     geom_jitter(data = glmm_df,
                 aes(x = Breeder, y = log(T3), color = Breeder),
                 alpha = 0.2, size = 1, width = 0.2) +
-    
-    # Outer 95% CI
-    geom_errorbar(data = cond_breeder_T3_95,
-                  aes(x = Breeder, ymin = log(lower__), ymax = log(upper__)),
-                  width = 0.04, size = 0.3, color="black") +
-    
-    # Inner 90% CI
-    geom_linerange(data = cond_breeder_T3_90,
+  
+    # 95% CI
+    geom_linerange(data = cond_breeder_T3_95,
                    aes(x = Breeder, ymin = log(lower__), ymax = log(upper__), color=Breeder),
                    size = 3, alpha = 1) +
     
     # Conditional effect points
-    geom_point(data = cond_breeder_T3_90,
+    geom_point(data = cond_breeder_T3_95,
              aes(x = Breeder, y = log(estimate__)),
              size = 1.2, shape = 21, fill = "black", color="black") +
     
@@ -715,17 +681,12 @@ p.T4_breeder <- ggplot() +
                 aes(x = Breeder, y = log(T4), color = Breeder),
                 alpha = 0.2, size = 1, width = 0.2) +
     
-    # Outer 95% CI
-    geom_errorbar(data = cond_breeder_T4_95,
-                  aes(x = Breeder, ymin = log(lower__), ymax = log(upper__)),
-                  width = 0.04, size = 0.3, color="black") +
-    
-    # Inner 90% CI
-    geom_linerange(data = cond_breeder_T4_90,
+   # 95% CI
+    geom_linerange(data = cond_breeder_T4_95,
                    aes(x = Breeder, ymin = log(lower__), ymax = log(upper__), color=Breeder), size = 3, alpha = 1) +
     
     # Conditional effect points
-    geom_point(data = cond_breeder_T4_90,
+    geom_point(data = cond_breeder_T4_95,
              aes(x = Breeder, y = log(estimate__)),
              size = 1.2, shape = 21, fill = "black", color="black") +
     
@@ -741,16 +702,10 @@ p.T4_breeder <- ggplot() +
 
 ### SEX BY SEASON ###
 
-cond_GC_ID_month.sex_90 <- conditional_effects(mod.GC, prob=0.9)[7]
-cond_T3_ID_month.sex_90 <- conditional_effects(mod.T3, prob=0.9)[7]
-cond_T4_ID_month.sex_90 <- conditional_effects(mod.T4, prob=0.9)[7]
 cond_GC_ID_month.sex_95 <- conditional_effects(mod.GC, prob=0.95)[7]
 cond_T3_ID_month.sex_95 <- conditional_effects(mod.T3, prob=0.95)[7]
 cond_T4_ID_month.sex_95 <- conditional_effects(mod.T4, prob=0.95)[7]
 
-cond_GC_ID_month.sex_90 <- data.frame(cond_GC_ID_month.sex_90$`Biol.Season:Sex`)
-cond_T3_ID_month.sex_90 <- data.frame(cond_T3_ID_month.sex_90$`Biol.Season:Sex`)
-cond_T4_ID_month.sex_90 <- data.frame(cond_T4_ID_month.sex_90$`Biol.Season:Sex`)
 cond_GC_ID_month.sex_95 <- data.frame(cond_GC_ID_month.sex_95$`Biol.Season:Sex`)
 cond_T3_ID_month.sex_95 <- data.frame(cond_T3_ID_month.sex_95$`Biol.Season:Sex`)
 cond_T4_ID_month.sex_95 <- data.frame(cond_T4_ID_month.sex_95$`Biol.Season:Sex`)
@@ -767,21 +722,14 @@ p.GC.int <- ggplot() +
               position = position_jitterdodge(jitter.width = 0.2,
                                               dodge.width = 0.4)) +
 
-  # Outer 95% CI
-  geom_errorbar(data = cond_GC_ID_month.sex_95,
-                aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
-                    group = Sex),
-                width = 0.04, size = 0.3, color = "black",
-                position = pd) +
-
-  # Inner 90% CI
-  geom_linerange(data = cond_GC_ID_month.sex_90,
+  # 95% CI
+  geom_linerange(data = cond_GC_ID_month.sex_95,
                  aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
                      group = Sex, color = Sex),
                  size = 3, alpha = 1, position = pd)+
 
   # Point estimates
-  geom_point(data = cond_GC_ID_month.sex_90,
+  geom_point(data = cond_GC_ID_month.sex_95,
              aes(x = Biol.Season, y = log(estimate__), group=Sex),
              size = 1.2, shape = 21, fill = "black", color = "black", position = pd) +
 
@@ -804,21 +752,14 @@ p.T3.int <- ggplot() +
               position = position_jitterdodge(jitter.width = 0.2,
                                               dodge.width = 0.4)) +
 
-  # Outer 95% CI
-  geom_errorbar(data = cond_T3_ID_month.sex_95,
-                aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
-                    group = Sex),
-                width = 0.04, size = 0.3, color = "black",
-                position = pd) +
-
-  # Inner 90% CI
-  geom_linerange(data = cond_T3_ID_month.sex_90,
+  # 95% CI
+  geom_linerange(data = cond_T3_ID_month.sex_95,
                  aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
                      group = Sex, color = Sex),
                  size = 3, alpha = 1, position = pd)+
 
   # Point estimates
-  geom_point(data = cond_T3_ID_month.sex_90,
+  geom_point(data = cond_T3_ID_month.sex_95,
              aes(x = Biol.Season, y = log(estimate__), group=Sex),
              size = 1.2, shape = 21, fill = "black", color = "black", position = pd) +
 
@@ -840,21 +781,14 @@ p.T4.int <- ggplot() +
               position = position_jitterdodge(jitter.width = 0.2,
                                               dodge.width = 0.4)) +
 
-  # Outer 95% CI
-  geom_errorbar(data = cond_T4_ID_month.sex_95,
-                aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
-                    group = Sex),
-                width = 0.04, size = 0.3, color = "black",
-                position = pd) +
-
-  # Inner 90% CI
-  geom_linerange(data = cond_T4_ID_month.sex_90,
+  # 95% CI
+  geom_linerange(data = cond_T4_ID_month.sex_95,
                  aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
                      group = Sex, color = Sex),
                  size = 3, alpha = 1, position = pd)+
 
   # Point estimates
-  geom_point(data = cond_T4_ID_month.sex_90,
+  geom_point(data = cond_T4_ID_month.sex_95,
              aes(x = Biol.Season, y = log(estimate__), group=Sex),
              size = 1.2, shape = 21, fill = "black", color = "black", position = pd) +
 
