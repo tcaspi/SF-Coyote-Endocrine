@@ -136,22 +136,12 @@ value_r2.T4.T3 <- bquote("Marginal" ~ R^2 == .(round(r2_T4.T3$R2_Bayes_marginal,
 
 
 # Extract conditional effects
-cond_GC_T3_90 <- conditional_effects(mod.corr.GC.T3, prob = 0.90)
 cond_GC_T3_95 <- conditional_effects(mod.corr.GC.T3, prob = 0.95)
-
-cond_GC_T4_90 <- conditional_effects(mod.corr.GC.T4, prob = 0.90)
 cond_GC_T4_95 <- conditional_effects(mod.corr.GC.T4, prob = 0.95)
-
-cond_T4_T3_90 <- conditional_effects(mod.corr.T4.T3, prob = 0.90)
 cond_T4_T3_95 <- conditional_effects(mod.corr.T4.T3, prob = 0.95)
 
-cond_GC_T3_90 <- data.frame(cond_GC_T3_90$logT3)
 cond_GC_T3_95 <- data.frame(cond_GC_T3_95$logT3)
-
-cond_GC_T4_90 <- data.frame(cond_GC_T4_90$logT4)
 cond_GC_T4_95 <- data.frame(cond_GC_T4_95$logT4)
-
-cond_T4_T3_90 <- data.frame(cond_T4_T3_90$logT3)
 cond_T4_T3_95 <- data.frame(cond_T4_T3_95$logT3)
 
 # Make plots
@@ -159,9 +149,8 @@ p.corr.GC.T3 <- ggplot() +
   
   geom_ribbon(data = cond_GC_T3_95, aes(x = logT3, ymin = lower__, ymax = upper__), alpha = 0.2, fill = "#8C8076") +
   
-  geom_ribbon(data = cond_GC_T3_90, aes(x = logT3, ymin = lower__, ymax = upper__), alpha = 0.5, fill = "#8C8076") +
-  
-  geom_line(data = cond_GC_T3_90, aes(x = logT3, y = (estimate__)), color = "#2D2926", size = 1) +
+ 
+  geom_line(data = cond_GC_T3_95, aes(x = logT3, y = (estimate__)), color = "#2D2926", size = 1) +
   
   geom_point(data = cor.data, aes(x = logT3, y = logGC), color = "#2D2926", alpha = 0.3, size=1) +
   
@@ -181,9 +170,7 @@ p.corr.GC.T4 <- ggplot() +
   
   geom_ribbon(data = cond_GC_T4_95, aes(x = logT4, ymin = lower__, ymax = upper__), alpha = 0.2, fill = "#8C8076") +
   
-  geom_ribbon(data = cond_GC_T4_90, aes(x = logT4, ymin = lower__, ymax = upper__), alpha = 0.5, fill = "#8C8076") +
-  
-  geom_line(data = cond_GC_T4_90, aes(x = logT4, y = (estimate__)), color = "#2D2926", size = 1, linetype="dashed") +
+  geom_line(data = cond_GC_T4_95, aes(x = logT4, y = (estimate__)), color = "#2D2926", size = 1) +
   
   geom_point(data = cor.data, aes(x = logT4, y = logGC), color = "#2D2926", alpha = 0.3, size=1) +
   
@@ -203,9 +190,7 @@ p.corr.T4.T3 <- ggplot() +
   
   geom_ribbon(data = cond_T4_T3_95, aes(x = logT3, ymin = lower__, ymax = upper__), alpha = 0.2, fill = "#8C8076") +
   
-  geom_ribbon(data = cond_T4_T3_90, aes(x = logT3, ymin = lower__, ymax = upper__), alpha = 0.5, fill = "#8C8076") +
-  
-  geom_line(data = cond_T4_T3_90, aes(x = logT3, y = (estimate__)), color = "#2D2926", size = 1) +
+  geom_line(data = cond_T4_T3_95, aes(x = logT3, y = (estimate__)), color = "#2D2926", size = 1) +
   
   geom_point(data = cor.data, aes(x = logT3, y = logGC), color = "#2D2926", alpha = 0.3, size=1) +
   
