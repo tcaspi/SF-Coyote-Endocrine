@@ -75,6 +75,10 @@ r2_GC.T3 <- performance::r2_bayes(mod.corr.GC.T3)
 r2_GC.T4 <- performance::r2_bayes(mod.corr.GC.T4)
 r2_T4.T3 <- performance::r2_bayes(mod.corr.T4.T3)
 
+r2_GC.T3
+r2_GC.T4
+r2_T4.T3
+
 # Extract model results
 models_corr <- list(
   mod.corr.GC.T3 = mod.corr.GC.T3,
@@ -192,7 +196,7 @@ p.corr.T4.T3 <- ggplot() +
   
   geom_line(data = cond_T4_T3_95, aes(x = logT3, y = (estimate__)), color = "#2D2926", size = 1) +
   
-  geom_point(data = cor.data, aes(x = logT3, y = logGC), color = "#2D2926", alpha = 0.3, size=1) +
+  geom_point(data = cor.data, aes(x = logT3, y = logT4), color = "#2D2926", alpha = 0.3, size=1) +
   
   # Common graphics
   xlab("Log Triiodothyronine (ng/g)") +
