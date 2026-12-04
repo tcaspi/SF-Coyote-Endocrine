@@ -19,7 +19,7 @@ Clean raw endocrine data by:
 1)  Generating the original sample field IDs for merging with the environmental metadata
 2)  Merging to the scat metadata and correct individual ID information
 3)  Removing any non-coyote samples
-4)  Joining diet data
+4)  Joining diet dat
 
 ```{r}
 # Load hormone data and format dates
@@ -84,11 +84,6 @@ hormones_clean <- cleaned_data %>%
   relocate("Territory", .after="Site") %>% 
   relocate("Biol.Season", .after="Territory") %>% 
   
-  # indicate outliers by changing them to NA values
-  mutate(T3 = if_else(T3 >2000 | T3 <1, NA_real_, T3),
-         T4 = if_else(T4 >1000, NA_real_, T4),
-         GC = if_else(GC >1400, NA_real_, GC)) %>% 
-  
   # add log values for hormone concentrations
   mutate(logT3 = log(T3),
          logT4 = log(T4),
@@ -110,6 +105,13 @@ hormones_geno_diet <- hormones_clean %>%
   filter(!is.na(Sex)) %>% 
   inner_join(diet, by="SampleID")
 
+nrow(hormones_geno_diet)
+
+# look for outliers
+boxplot(hormones_geno_diet$logGC)
+boxplot(hormones_geno_diet$logT3)
+boxplot(hormones_geno_diet$logT4)
+
 #Write to CSV
 # write.csv(hormones_geno_diet, "Cleaned_Data/clean_hormone_genotypes_diet.csv", row.names=F)
 ```
@@ -120,9 +122,4 @@ hormones_geno_diet <- hormones_clean %>%
 # Number of samples
 nrow(hormones_diet) # 423 samples total with diet and endocrine data
 nrow(hormones_geno_diet) # 318 samples of these samples have genotypes
-
-# Check for outliers
-table(is.na(hormones_diet$GC)) # one outlier
-table(is.na(hormones_diet$T3)) # no outliers
-table(is.na(hormones_diet$T4)) # no outliers
 ```
