@@ -1,5 +1,5 @@
 ---
-title: "Within-Site-Centering"
+title: "GLMMs"
 author: "Tali Caspi"
 date: "2025-06-10"
 output: html_document
@@ -54,8 +54,7 @@ glmm_df <- hormones_geno %>%
          Anthro_within = Anthropogenic - Anthro_mean) %>%
   ungroup()
 
-# make data frame for GC model without the NA from the outlier
-glmm_df_GC <- glmm_df %>% filter(SampleID != "S21_0009")
+nrow(glmm_df)
 ```
 
 # Summary Statistics
@@ -82,11 +81,26 @@ glmm_df %>% distinct(Individual, Sex) %>% count(Sex) # 34 females, 40 males
 
 # Breeding status table
 glmm_df %>% distinct(Individual, Breeder) %>% count(Breeder) # 22 breeders, 52 non-breeders
+
+# Individual table
+ind_counts <- glmm_df %>% 
+  group_by(Individual) %>% 
+  summarize(count = n())
+
+ind_counts %>% 
+  summarize(total = sum(count),
+            min = min(count),
+            max = max(count),
+            mean = mean(count))
+
+# How many individuals have repeated samples?
+sum(ind_counts$count > 1) # 52 individuals
+52/74 # 70.3%
 ```
 
 # Construct Models
 
-Use `brms` to fit models. Models include: an interaction between biological season and sex, within-territory centered diet data, breeding status, scat-level impervious surface cover, and condition as fixed effects. Individual and territory are included as random random effects.
+Use `brms` to fit models. Models include: an interaction between biological season and sex, within-territory centered diet data, breeding status, scat-level impervious surface cover, and condition as fixed effects. Individual and territory are included as random random effects. The `.rds` files for each model are provided.
 
 ```{r}
 my.cores <- detectCores()
@@ -96,7 +110,7 @@ glmm_GC_formula <- bf(GC ~ Biol.Season * Sex + scale(Anthro_within) + scale(impe
 
 mod.GC <- brm(glmm_GC_formula,
                 family="lognormal",
-                data   = glmm_df_GC, 
+                data   = glmm_df, 
                 warmup = 2000, iter = 6000, thin=2,
                 chains = 4, 
                 seed = 666,
@@ -108,7 +122,7 @@ glmm_GC_formula_int <- bf(GC ~ Biol.Season * Sex + scale(Anthro_within) * scale(
 
 mod.interact <- brm(glmm_GC_formula_int,
                 family="lognormal",
-                data   = glmm_df_GC, 
+                data   = glmm_df, 
                 warmup = 2000, iter = 6000, thin=2,
                 chains = 4, 
                 seed = 666,
@@ -248,20 +262,17 @@ View(final_model_results)
 # write to excel
 # write_xlsx(final_model_results, "Model_Output/full_model_results.xlsx")
 
-
-
 # Calculate posterior probabilities for borderline coefficients to understand the direction of the association
 post.GC1 <- as_draws_df(mod.GC)
-mean(post.GC1$b_scaleAnthro_within < 0) # 0.96425
+mean(post.GC1$b_scaleAnthro_within < 0) # 0.950375
 
 post.GC2 <- as_draws_df(mod.GC)
-mean(post.GC2$b_scaleimperv_prop_500m > 0) # 0.969375
+mean(post.GC2$b_scaleimperv_prop_500m > 0) # 0.9715
 ```
 
 # Repeatability
 
 ```{r}
-
 # Variance Components - GC
 colnames(posterior_samples(mod.GC))[1:14]
 
@@ -305,8 +316,6 @@ Use `avg_comparisons` function in the `marginaleffects` package to calculate ave
 -   Non-breeders vs. breeders
 -   Sexes within each season
 -   Seasons within each sex
-
-*Change confidence level as needed between 0.95 and 0.90 to assess significance.*
 
 ```{r}
 # Calculate observed ranges for ISA and diet covariates
@@ -426,7 +435,6 @@ all_contrasts <- bind_rows(
   get_all_contrasts_one_hormone(mod.T4, "T4")
 )
 
-
 head(all_contrasts)
 
 # format results
@@ -440,7 +448,7 @@ formatted_contrasts <-  all_contrasts %>%
   select(Covariate, Hormone, Combined) %>%
   pivot_wider(names_from = Hormone, values_from = Combined)
 
-head(formatted_contrasts)
+View(formatted_contrasts)
 
 # save as excel file
 # write_xlsx(formatted_contrasts, "Model_Output/all_contrasts.xlsx")
@@ -452,34 +460,34 @@ head(formatted_contrasts)
 
 ```{r}
 # Get main conditional effects for Anthro_within (population-level)
-cond_GC_95 <- conditional_effects(mod.GC, effects = "Anthro_within", prob = 0.95) # 95% intervals
+cond_GC_95 <- conditional_effects(mod.GC, effects = "Anthro_within", prob = 0.95, method="posterior_linpred") # 95% intervals
 cond_GC_95 <- data.frame(cond_GC_95$Anthro_within)
 
-cond_T3_95 <- conditional_effects(mod.T3, effects = "Anthro_within", prob=0.95)
+cond_T3_95 <- conditional_effects(mod.T3, effects = "Anthro_within", prob=0.95, method="posterior_linpred")
 cond_T3_95 <- data.frame(cond_T3_95$Anthro_within)
 
-cond_T4_95 <- conditional_effects(mod.T4, effects = "Anthro_within", prob=0.95)
+cond_T4_95 <- conditional_effects(mod.T4, effects = "Anthro_within", prob=0.95, method="posterior_linpred")
 cond_T4_95 <- data.frame(cond_T4_95$Anthro_within)
 
 
 # Plot
 p.GC.within <- ggplot() +
   # Raw data points and lines
-  geom_point(data = glmm_df_GC, aes(x = Anthro_within, y = log(GC), group = Territory), alpha = 0.5, color="grey") +
+  geom_point(data = glmm_df, aes(x = Anthro_within, y = log(GC), group = Territory), alpha = 0.5, color="grey") +
   
-  geom_smooth(data = glmm_df_GC, aes(x = Anthro_within, y = log(GC), group = Territory), color="grey", alpha = 0.7, size = 0.8, method="lm", se=F) +
+  geom_smooth(data = glmm_df, aes(x = Anthro_within, y = log(GC), group = Territory), color="grey", alpha = 0.7, size = 0.8, method="lm", se=F) +
   
   # 95% ribbon
-  geom_ribbon(data = cond_GC_95, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#CC7677", alpha = 0.15) +
+  geom_ribbon(data = cond_GC_95, aes(x = Anthro_within, ymin = (lower__), ymax = (upper__)), fill = "#CC7677", alpha = 0.15) +
   
   # line
-  geom_line(data = cond_GC_95, aes(x = Anthro_within, y = log(estimate__)), color = "#A4193D", size = 1.5) +
+  geom_line(data = cond_GC_95, aes(x = Anthro_within, y = (estimate__)), color = "#A4193D", size = 1.5) +
   # Graphics
   labs(
     x = NULL,
     y = "Log Glucocorticoids (ng/g)") +
   scale_x_continuous(expand = c(0.001, 0.01), breaks=c(-0.5,0,0.5)) +
-  scale_y_continuous(limits = c(1.5, 7.2), breaks = c(2, 3, 4, 5, 6, 7))+
+  scale_y_continuous(limits = c(1.5, 7.31), breaks = c(2, 3, 4, 5, 6, 7))+
   theme_custom()
 
 # Plot
@@ -490,17 +498,17 @@ p.T3.within <- ggplot() +
   geom_smooth(data = glmm_df, aes(x = Anthro_within, y = log(T3), group = Territory), color="grey", alpha = 0.7, size = 0.8, method="lm", se=F) +
   
   # 95% ribbon
-  geom_ribbon(data = cond_T3_95, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#FFA15D", alpha = 0.15) +
+  geom_ribbon(data = cond_T3_95, aes(x = Anthro_within, ymin = (lower__), ymax = (upper__)), fill = "#FFA15D", alpha = 0.15) +
 
   # line
-  geom_line(data = cond_T3_95, aes(x = Anthro_within, y = log(estimate__)), color = "#FF7522", size = 1.5) +
+  geom_line(data = cond_T3_95, aes(x = Anthro_within, y = (estimate__)), color = "#FF7522", size = 1.5) +
   
   # Graphics
   labs(
     x = NULL,
     y = "Log Triiodothyronine (ng/g)") +
   scale_x_continuous(expand = c(0.001, 0.01),breaks=c(-0.5,0,0.5)) +
-  scale_y_continuous(limits = c(1.5, 7.2), breaks = c(2, 3, 4, 5, 6, 7))+
+  scale_y_continuous(limits = c(1.5, 7.31), breaks = c(2, 3, 4, 5, 6, 7))+
   theme_custom()
 
 # Plot
@@ -511,16 +519,16 @@ p.T4.within <- ggplot() +
   geom_smooth(data = glmm_df, aes(x = Anthro_within, y = log(T4), group = Territory), color="grey", alpha = 0.7, size = 0.8, method="lm", se=F) +
   
   # 95% ribbon
-  geom_ribbon(data = cond_T4_95, aes(x = Anthro_within, ymin = log(lower__), ymax = log(upper__)), fill = "#55C235", alpha = 0.15) +
+  geom_ribbon(data = cond_T4_95, aes(x = Anthro_within, ymin = (lower__), ymax = (upper__)), fill = "#55C235", alpha = 0.15) +
   
   # line
-  geom_line(data = cond_T4_95, aes(x = Anthro_within, y = log(estimate__)), color = "#2D661C", size = 1.5) +
+  geom_line(data = cond_T4_95, aes(x = Anthro_within, y = (estimate__)), color = "#2D661C", size = 1.5) +
   # Graphics
   labs(
     x = "Proportion Anthropogenic Food \n (Within-Territory Centered)",
     y = "Log Thyroxine (ng/g)") +
   scale_x_continuous(expand = c(0.001, 0.01), breaks=c(-0.5,0,0.5)) +
-  scale_y_continuous(limits = c(1.5, 7.2), breaks = c(2, 3, 4, 5, 6, 7))+
+  scale_y_continuous(limits = c(1.5, 7.31), breaks = c(2, 3, 4, 5, 6, 7))+
   theme_custom()
 
 ggarrange(p.GC.within, p.T3.within, p.T4.within, nrow = 3, align = "hv")
@@ -533,13 +541,13 @@ ggarrange(p.GC.within, p.T3.within, p.T4.within, nrow = 3, align = "hv")
 ISA_values <- seq(0, 1, by = 0.01) 
 int_conditions <- list(imperv_prop_500m = ISA_values)
 
-cond_GC_ISA_95 <- conditional_effects(mod.GC, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95)
+cond_GC_ISA_95 <- conditional_effects(mod.GC, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95, method="posterior_linpred")
 cond_GC_ISA_95 <- data.frame(cond_GC_ISA_95$imperv_prop_500m)
 
-cond_T3_ISA_95 <- conditional_effects(mod.T3, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95)
+cond_T3_ISA_95 <- conditional_effects(mod.T3, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95, method="posterior_linpred")
 cond_T3_ISA_95 <- data.frame(cond_T3_ISA_95$imperv_prop_500m)
 
-cond_T4_ISA_95 <- conditional_effects(mod.T4, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95)
+cond_T4_ISA_95 <- conditional_effects(mod.T4, effects = "imperv_prop_500m", int_conditions = int_conditions, prob=0.95, method="posterior_linpred")
 cond_T4_ISA_95 <- data.frame(cond_T4_ISA_95$imperv_prop_500m)
 
 
@@ -547,36 +555,36 @@ cond_T4_ISA_95 <- data.frame(cond_T4_ISA_95$imperv_prop_500m)
 p.GC.ISA <- ggplot() +
   
   # Raw data points and lines
-  geom_point(data = glmm_df_GC, aes(x = imperv_prop_500m, y = log(GC), group = Territory), alpha = 0.5, color="grey") +
+  geom_point(data = glmm_df, aes(x = imperv_prop_500m, y = log(GC), group = Territory), alpha = 0.5, color="grey") +
   
    # 95% ribbon
-  geom_ribbon(data = cond_GC_ISA_95, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#CC7677", alpha = 0.15) +
+  geom_ribbon(data = cond_GC_ISA_95, aes(x = imperv_prop_500m, ymin = (lower__), ymax = (upper__)), fill = "#CC7677", alpha = 0.15) +
   
   # line
-  geom_line(data = cond_GC_ISA_95, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#A4193D", size = 1.5, linetype="solid")+
+  geom_line(data = cond_GC_ISA_95, aes(x = imperv_prop_500m, y = (estimate__)), color = "#A4193D", size = 1.5, linetype="solid")+
   
   # Graphics
   labs(
     x = NULL,
     y = "Log Glucocorticoids (ng/g)") +
   scale_x_continuous(expand = c(0.001, 0.01)) +
-  scale_y_continuous(limits = c(1.5, 7.2), breaks = c(2, 3, 4, 5, 6, 7))+
+  scale_y_continuous(limits = c(1.5, 7.31), breaks = c(2, 3, 4, 5, 6, 7))+
   theme_custom()
 
 p.T3.ISA <- ggplot() +
   # Raw data points and lines
   geom_point(data = glmm_df, aes(x = imperv_prop_500m, y = log(T3), group = Territory), alpha = 0.5, color="grey") +
  # 95% ribbon
-  geom_ribbon(data = cond_T3_ISA_95, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#FFA15D", alpha = 0.15) +
+  geom_ribbon(data = cond_T3_ISA_95, aes(x = imperv_prop_500m, ymin = (lower__), ymax = (upper__)), fill = "#FFA15D", alpha = 0.15) +
   
   # line
-  geom_line(data = cond_T3_ISA_95, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#FF7522", size = 1.5, linetype="solid")+
+  geom_line(data = cond_T3_ISA_95, aes(x = imperv_prop_500m, y = (estimate__)), color = "#FF7522", size = 1.5, linetype="solid")+
   # Graphics
   labs(
     x = NULL,
     y = "Log Triiodothyronine (ng/g)") +
   scale_x_continuous(expand = c(0.001, 0.01)) +
-  scale_y_continuous(limits = c(1.5, 7.2), breaks = c(2, 3, 4, 5, 6, 7))+
+  scale_y_continuous(limits = c(1.5, 7.31), breaks = c(2, 3, 4, 5, 6, 7))+
   theme_custom()
 
 # Plot
@@ -584,16 +592,16 @@ p.T4.ISA <- ggplot() +
   # Raw data points and lines
   geom_point(data = glmm_df, aes(x = imperv_prop_500m, y = log(T4), group = Territory), alpha = 0.5, color="grey") +
   # 95% ribbon
-  geom_ribbon(data = cond_T4_ISA_95, aes(x = imperv_prop_500m, ymin = log(lower__), ymax = log(upper__)), fill = "#55C235", alpha = 0.15) +
+  geom_ribbon(data = cond_T4_ISA_95, aes(x = imperv_prop_500m, ymin = (lower__), ymax = (upper__)), fill = "#55C235", alpha = 0.15) +
   
   # line
-  geom_line(data = cond_T4_ISA_95, aes(x = imperv_prop_500m, y = log(estimate__)), color = "#2D661C", size = 1.5, linetype="solid")+
+  geom_line(data = cond_T4_ISA_95, aes(x = imperv_prop_500m, y = (estimate__)), color = "#2D661C", size = 1.5, linetype="solid")+
   # Graphics
   labs(
     x = "Proportion Impervious Surface Cover \n",
     y = "Log Thyroxine (ng/g)") +
   scale_x_continuous(expand = c(0.001, 0.01)) +
-  scale_y_continuous(limits = c(1.5, 7.2), breaks = c(2, 3, 4, 5, 6, 7))+
+  scale_y_continuous(limits = c(1.5, 7.31), breaks = c(2, 3, 4, 5, 6, 7))+
   theme_custom()
 
 ggarrange(p.GC.ISA, p.T3.ISA, p.T4.ISA, nrow = 3, align = "hv")
@@ -616,9 +624,9 @@ ggarrange(p.GC.within, p.GC.ISA,
 
 ```{r}
 # Extract conditional effects
-cond_breeder_GC_95 <- conditional_effects(mod.GC, effects = "Breeder", prob = 0.95)
-cond_breeder_T3_95 <- conditional_effects(mod.T3, effects = "Breeder", prob = 0.95)
-cond_breeder_T4_95 <- conditional_effects(mod.T4, effects = "Breeder", prob = 0.95)
+cond_breeder_GC_95 <- conditional_effects(mod.GC, effects = "Breeder", prob = 0.95,  method = "posterior_linpred")
+cond_breeder_T3_95 <- conditional_effects(mod.T3, effects = "Breeder", prob = 0.95, method = "posterior_linpred")
+cond_breeder_T4_95 <- conditional_effects(mod.T4, effects = "Breeder", prob = 0.95, method = "posterior_linpred")
 
 cond_breeder_GC_95 <- data.frame(cond_breeder_GC_95$Breeder)
 cond_breeder_T3_95 <- data.frame(cond_breeder_T3_95$Breeder)
@@ -626,18 +634,18 @@ cond_breeder_T4_95 <- data.frame(cond_breeder_T4_95$Breeder)
 
 p.GC_breeder <- ggplot() +
     # Raw data points
-    geom_jitter(data = glmm_df_GC,
+    geom_jitter(data = glmm_df,
                 aes(x = Breeder, y = log(GC), color = Breeder),
                 alpha = 0.2, size = 1, width = 0.2) +
     
     # 95% CI
     geom_linerange(data = cond_breeder_GC_95,
-                   aes(x = Breeder, ymin = log(lower__), ymax = log(upper__), color=Breeder),
+                   aes(x = Breeder, ymin = (lower__), ymax = (upper__), color=Breeder),
                    size = 3, alpha = 1) +
     
     # Conditional effect points
     geom_point(data = cond_breeder_GC_95,
-             aes(x = Breeder, y = log(estimate__)),
+             aes(x = Breeder, y = (estimate__)),
              size = 1.2, shape = 21, fill = "black", color="black") +
     
     # Color scales
@@ -645,6 +653,8 @@ p.GC_breeder <- ggplot() +
     scale_fill_manual(values = c("#A4193D", "#CC7677")) +
     ylab("Log Glucocorticoids (ng/g)") +
     xlab(NULL)+
+    scale_y_continuous(limits = c(1.5, 7.5),
+                     breaks = c(2, 3, 4, 5, 6, 7))+
     scale_x_discrete(labels = c("Yes" = "Breeding", "No" = "Non-Breeding")) +
     theme_custom() +
     theme(legend.position = "none")
@@ -658,12 +668,12 @@ p.T3_breeder <- ggplot() +
   
     # 95% CI
     geom_linerange(data = cond_breeder_T3_95,
-                   aes(x = Breeder, ymin = log(lower__), ymax = log(upper__), color=Breeder),
+                   aes(x = Breeder, ymin = (lower__), ymax = (upper__), color=Breeder),
                    size = 3, alpha = 1) +
     
     # Conditional effect points
     geom_point(data = cond_breeder_T3_95,
-             aes(x = Breeder, y = log(estimate__)),
+             aes(x = Breeder, y = (estimate__)),
              size = 1.2, shape = 21, fill = "black", color="black") +
     
   # Color scales
@@ -671,6 +681,8 @@ p.T3_breeder <- ggplot() +
     scale_fill_manual(values = c("#FF7522", "#FFA15D")) +
     ylab("Log Triiodothyronine (ng/g)") +
     xlab(NULL)+
+    scale_y_continuous(limits = c(1.5, 7.5),
+                     breaks = c(2, 3, 4, 5, 6, 7))+
     scale_x_discrete(labels = c("Yes" = "Breeding", "No" = "Non-Breeding")) +
     theme_custom() +
     theme(legend.position = "none")
@@ -683,11 +695,11 @@ p.T4_breeder <- ggplot() +
     
    # 95% CI
     geom_linerange(data = cond_breeder_T4_95,
-                   aes(x = Breeder, ymin = log(lower__), ymax = log(upper__), color=Breeder), size = 3, alpha = 1) +
+                   aes(x = Breeder, ymin = (lower__), ymax = (upper__), color=Breeder), size = 3, alpha = 1) +
     
     # Conditional effect points
     geom_point(data = cond_breeder_T4_95,
-             aes(x = Breeder, y = log(estimate__)),
+             aes(x = Breeder, y = (estimate__)),
              size = 1.2, shape = 21, fill = "black", color="black") +
     
   # Color scales
@@ -695,6 +707,8 @@ p.T4_breeder <- ggplot() +
     scale_fill_manual(values = c("#2D661C", "#55C235")) +
     ylab("Log Thyroxine (ng/g)") +
     xlab(NULL)+
+    scale_y_continuous(limits = c(1.5, 7.5),
+                     breaks = c(2, 3, 4, 5, 6, 7))+
     scale_x_discrete(labels = c("Yes" = "Breeding", "No" = "Non-Breeding")) +
     theme_custom() +
     theme(legend.position = "none")
@@ -702,9 +716,9 @@ p.T4_breeder <- ggplot() +
 
 ### SEX BY SEASON ###
 
-cond_GC_ID_month.sex_95 <- conditional_effects(mod.GC, prob=0.95)[7]
-cond_T3_ID_month.sex_95 <- conditional_effects(mod.T3, prob=0.95)[7]
-cond_T4_ID_month.sex_95 <- conditional_effects(mod.T4, prob=0.95)[7]
+cond_GC_ID_month.sex_95 <- conditional_effects(mod.GC, prob=0.95,  method = "posterior_linpred")[7]
+cond_T3_ID_month.sex_95 <- conditional_effects(mod.T3, prob=0.95,  method = "posterior_linpred")[7]
+cond_T4_ID_month.sex_95 <- conditional_effects(mod.T4, prob=0.95,  method = "posterior_linpred")[7]
 
 cond_GC_ID_month.sex_95 <- data.frame(cond_GC_ID_month.sex_95$`Biol.Season:Sex`)
 cond_T3_ID_month.sex_95 <- data.frame(cond_T3_ID_month.sex_95$`Biol.Season:Sex`)
@@ -713,10 +727,9 @@ cond_T4_ID_month.sex_95 <- data.frame(cond_T4_ID_month.sex_95$`Biol.Season:Sex`)
 pd <- position_dodge(width = 0.4)
 
 # GC
-
 p.GC.int <- ggplot() +
   # Raw data
-  geom_jitter(data = glmm_df_GC,
+  geom_jitter(data = glmm_df,
               aes(x = Biol.Season, y = log(GC), color = Sex),
               alpha = 0.2, size = 1,
               position = position_jitterdodge(jitter.width = 0.2,
@@ -724,13 +737,13 @@ p.GC.int <- ggplot() +
 
   # 95% CI
   geom_linerange(data = cond_GC_ID_month.sex_95,
-                 aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
+                 aes(x = Biol.Season, ymin = (lower__), ymax = (upper__),
                      group = Sex, color = Sex),
                  size = 3, alpha = 1, position = pd)+
 
   # Point estimates
   geom_point(data = cond_GC_ID_month.sex_95,
-             aes(x = Biol.Season, y = log(estimate__), group=Sex),
+             aes(x = Biol.Season, y = (estimate__), group=Sex),
              size = 1.2, shape = 21, fill = "black", color = "black", position = pd) +
 
   xlab(NULL) +
@@ -754,13 +767,13 @@ p.T3.int <- ggplot() +
 
   # 95% CI
   geom_linerange(data = cond_T3_ID_month.sex_95,
-                 aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
+                 aes(x = Biol.Season, ymin = (lower__), ymax = (upper__),
                      group = Sex, color = Sex),
                  size = 3, alpha = 1, position = pd)+
 
   # Point estimates
   geom_point(data = cond_T3_ID_month.sex_95,
-             aes(x = Biol.Season, y = log(estimate__), group=Sex),
+             aes(x = Biol.Season, y = (estimate__), group=Sex),
              size = 1.2, shape = 21, fill = "black", color = "black", position = pd) +
 
   xlab(NULL) +
@@ -783,13 +796,13 @@ p.T4.int <- ggplot() +
 
   # 95% CI
   geom_linerange(data = cond_T4_ID_month.sex_95,
-                 aes(x = Biol.Season, ymin = log(lower__), ymax = log(upper__),
+                 aes(x = Biol.Season, ymin = (lower__), ymax = (upper__),
                      group = Sex, color = Sex),
                  size = 3, alpha = 1, position = pd)+
 
   # Point estimates
   geom_point(data = cond_T4_ID_month.sex_95,
-             aes(x = Biol.Season, y = log(estimate__), group=Sex),
+             aes(x = Biol.Season, y = (estimate__), group=Sex),
              size = 1.2, shape = 21, fill = "black", color = "black", position = pd) +
 
   xlab(NULL) +
@@ -808,5 +821,5 @@ ggarrange(p.GC_breeder, p.T3_breeder, p.T4_breeder,
           labels = c("a", "b", "c", "d", "e", "f"),
           label.x = 0.16)
 
-# ggsave("Figures/categorical.png", dpi=600, height=5, width=8)
+# ggsave("Figures/categorical.png", dpi=600, height=5, width=7)
 ```
